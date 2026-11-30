@@ -434,6 +434,16 @@ try {
     const lit = await frame.evaluate(() => window.mobiusDebug.lighting());
     const neutral = c => Math.max(...c) - Math.min(...c) <= .3 * Math.max(...c);
     note(lit.colors.every(neutral) && lit.shadow && lit.studio && lit.overGrid, `the lighting took the accent: ${JSON.stringify(lit)}`);
+    // FRAME MOVES THE CAMERA ONLY; RESET LIGHTING puts Direction and Exposure back.
+    await frame.evaluate(() => { const $ = id => document.getElementById(id);
+      $('rotateLight').value = 1.2; $('rotateLight').dispatchEvent(new Event('input')); $('exposure').value = 1.8; $('exposure').dispatchEvent(new Event('input')); });
+    await frame.click('#fit'); await frame.click('[data-view="front"]');
+    const framed = await frame.evaluate(() => window.mobiusDebug.lighting());
+    await frame.evaluate(() => { document.getElementById('reset-lighting').closest('details').open = true; });
+    await frame.click('#reset-lighting');
+    const relit = await frame.evaluate(() => ({ ...window.mobiusDebug.lighting(), sliders: [document.getElementById('rotateLight').value, document.getElementById('exposure').value].map(Number) }));
+    note(Math.abs(framed.direction - 1.2) < .03 && framed.exposure === 1.8 && relit.direction === 0 && relit.exposure === 1 && Math.abs(relit.sliders[0]) < .01 && relit.sliders[1] === 1 && relit.preset === 'studio',
+      `Frame touched the lighting, or Reset lighting did not reset it: ${JSON.stringify({ framed, relit })}`);
     // The chosen swatch carries the morphing mark, and it is moving.
     const mk1 = await frame.evaluate(() => window.mobiusDebug.swatchMark);
     await frame.waitForFunction(d => window.mobiusDebug.swatchMark.path !== d, mk1.path, { timeout: 8000 }).catch(() => {});

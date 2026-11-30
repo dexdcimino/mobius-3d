@@ -1,4 +1,3 @@
-- New Studio lighting, now the default: lit from every side (key, fill, two back lights, a little bounce from below and a soft sky and ground fill), so a model reads from any angle
-- Lighting is neutral white and never takes the accent color any more; the accent only colors the grid and the panel. The green cast on the back of models is gone
-- Colors are tone mapped the way Clayweld draws them (Filmic, with the game's contrast and saturation), so vertex colors stay saturated and are never washed out
-- Choosing a lighting preset resets Direction and Exposure to that preset's defaults
+- Studio lighting is a little darker and more saturated, tuned against the same models in Clayweld, so colors read deeper and are not washed out
+- New Reset lighting button in the Lighting panel: puts Direction and Exposure back to their defaults
+- Frame only moves the camera; it never changes the lighting

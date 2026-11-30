@@ -18,12 +18,12 @@ import { supported, extensionOf, nativeAdvice, sniffMismatch, fbxVersion } from 
 import { showError, hideError, describeFailure } from './errors.js';
 import { DEFAULT_BACKGROUND, initBackground } from './background.js';
 import { ACCENTS, DEFAULT_ACCENT } from './accent.js';
-import { GAME } from './look.js';
+import { installLook, createLighting, PRESETS, DEFAULT_PRESET } from './lighting.js';
 import { captureCamera } from './capture.js';
 import { SAMPLES, makeSample, paintSample } from './sample.js';
 import { dropdown } from './dropdown.js';
 import { initMotion, clipsOf, shapesOf } from './motion.js';
-import { initStudio, initContactShadow } from './studio.js';
+import { initContactShadow } from './studio.js';
 import { initSwatchMark } from './swatchmark.js';
 import { initUpdate } from './update.js';
 import { initGizmo } from './gizmo.js';
@@ -39,12 +39,8 @@ scene.background = new THREE.Color(DEFAULT_BACKGROUND);
    screenshot -- renders and reads in the same task, before the buffer clears. */
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
-renderer.outputColorSpace = THREE.SRGBColorSpace;
-/* CLAYWELD'S TONEMAPPER: Godot's Filmic at white 2.0 with the game's grade
-   (contrast 1.06, saturation 1.10) -- see look.js -- so a model looks here
-   the way it looks in the game. The grid opts out (background.js): the
-   accent stays exactly the accent. */
-renderer.toneMapping = THREE.CustomToneMapping;
+// Clayweld's tonemapper and the lighting defaults: lighting.js, the one place they live.
+installLook(renderer);
 $('viewport').appendChild(renderer.domElement);
 const camera = new THREE.PerspectiveCamera(40, 1, 0.01, 1000);
 let framingAspect = 1;
@@ -71,42 +67,7 @@ controls.enableDamping = true;
 controls.mouseButtons.MIDDLE = THREE.MOUSE.PAN;
 // Three's default of 2 (one turn in 30 s) read as rushed; 30% slower.
 controls.autoRotateSpeed = 1.4;
-const studio = initStudio(renderer);
-/* THE LIGHTS. Neutral and natural, and NEVER the accent: they used to tint
-   the rim, the underlight and the ground the accent's colour, which made the
-   back of every model green. Studio is lit from every side, so a model reads
-   from whichever way you orbit: a warm key in the game's sun colour, a fill,
-   two back lights (left and right), a little bounce from below, and a
-   sky/ground fill the way the game's sky lights it. Energies are the game's
-   (sun 1.0, ambient 0.35), brightened and evened out for inspection, times pi
-   for three's light units (look.js). */
-const PI = Math.PI;
-const hemi = new THREE.HemisphereLight(new THREE.Color().setRGB(.9, .92, .96, THREE.SRGBColorSpace), new THREE.Color().setRGB(.5, .48, .45, THREE.SRGBColorSpace), 0);
-scene.add(hemi);
-const lights = new THREE.Group();
-// [colour, position]: key, fill, back left, back right, under.
-for (const [color, position] of [[GAME.sun, [4, 6, 5]], [new THREE.Color().setRGB(.94, .96, 1, THREE.SRGBColorSpace), [-5, 2.5, 3]],
-  [0xffffff, [-3.5, 4, -5]], [0xffffff, [5, 2.5, -4]], [new THREE.Color().setRGB(1, .97, .92, THREE.SRGBColorSpace), [0, -6, 1.5]]]) {
-  const light = new THREE.DirectionalLight(color, 0);
-  light.position.set(...position); lights.add(light);
-}
-scene.add(lights);
-/* Each preset: the five lights, the sky fill, the room's reflections, and
-   the Direction and Exposure it opens at. Choosing a preset resets both. */
-const RIG = {
-  studio: { lights: [1.15, .5, .55, .4, .12].map(e => e * PI), sky: .5 * PI, room: .35, direction: 0, exposure: 1 },
-  soft: { lights: [.7, .25, 1, 0, .4], sky: .9, room: 0, direction: 0, exposure: 1 },
-  raking: { lights: [3, 0, 1.4, 0, 0], sky: .05, room: 0, direction: 0, exposure: 1 },
-};
-function useRig(preset) {
-  const rig = RIG[preset] || RIG.studio;
-  lights.children.forEach((light, i) => light.intensity = rig.lights[i]);
-  hemi.intensity = rig.sky;
-  scene.environment = rig.room ? studio.texture : null;
-  scene.environmentIntensity = rig.room;
-  return rig;
-}
-useRig('studio');
+const lighting = createLighting(scene, renderer);
 const contact = initContactShadow(renderer, scene);
 const floor = contact.floor;
 const grid = new THREE.GridHelper(12, 24, 0x626eaa, 0x30395f);
@@ -658,14 +619,15 @@ $('spin').onchange = () => controls.autoRotate = $('spin').checked;
 $('fit').onclick = () => fit();
 
 document.querySelectorAll('[data-view]').forEach(button => button.onclick = () => fit(button.dataset.view));
-$('exposure').oninput = () => renderer.toneMappingExposure = Number($('exposure').value);
-$('lighting').onchange = () => {
-  const rig = useRig($('lighting').value);
-  $('rotateLight').value = rig.direction; $('rotateLight').dispatchEvent(new Event('input'));
-  $('exposure').value = rig.exposure; $('exposure').dispatchEvent(new Event('input'));
-  requestRender();
-};
-$('rotateLight').oninput = () => { lights.rotation.y = Number($('rotateLight').value); scene.environmentRotation.y = lights.rotation.y; };
+$('exposure').oninput = () => { lighting.exposure = Number($('exposure').value); requestRender(); };
+// The sliders show what the lighting holds, after a preset or a reset changed it.
+const syncLightSliders = () => { $('rotateLight').value = lighting.direction; $('exposure').value = lighting.exposure; requestRender(); };
+$('lighting').onchange = () => { lighting.use($('lighting').value); syncLightSliders(); };
+$('rotateLight').oninput = () => { lighting.direction = Number($('rotateLight').value); requestRender(); };
+// RESET LIGHTING: Direction and Exposure back to the preset's defaults. Only
+// this button and the panel-wide Reset touch the lighting; Frame, F and the
+// view buttons move the camera and nothing else.
+$('reset-lighting').onclick = () => { lighting.reset(); syncLightSliders(); };
 $('up').onclick = () => { holder.rotation.x -= Math.PI/2; contact.invalidate(); fit('iso'); };
 $('capture').onclick = () => {
   const exportCamera = captureCamera(camera, holder, renderer.domElement.width/renderer.domElement.height);
@@ -810,7 +772,7 @@ $('reset').onclick = () => {
     if (el.type === 'checkbox') el.checked = value; else el.value = value;
     el.dispatchEvent(new Event(event, { bubbles: true }));
   };
-  set('mode', 'material'); set('lighting', 'studio'); set('rotateLight', 0, 'input'); set('exposure', 1, 'input');
+  set('mode', 'material'); set('lighting', DEFAULT_PRESET);
   for (const id of ['wireframe', 'twosided', 'spin']) set(id, false);
   set('grid', true);
   for (const box of document.querySelectorAll('#maps input')) box.checked = true;
@@ -857,7 +819,8 @@ window.mobiusDebug = {
   get outlines() { return outlines.length; },
   get gizmo() { return { side: gizmo.side, folded: gizmo.folded }; },
   get swatchMark() { return { on: document.querySelector('.accent-mark')?.parentElement?.dataset.accent, path: swatchMark.path }; },
-  lighting: () => ({ colors: [hemi.color, hemi.groundColor, ...lights.children.map(l => l.color)].map(c => c.toArray().map(v => +v.toFixed(3))), shadow: floor.visible, studio: scene.environment === studio.texture,
+  lighting: () => ({ colors: [lighting.sky.color, lighting.sky.groundColor, ...lighting.rig.children.map(l => l.color)].map(c => c.toArray().map(v => +v.toFixed(3))), shadow: floor.visible, studio: scene.environment === lighting.room,
+    preset: lighting.preset, direction: +lighting.direction.toFixed(3), exposure: lighting.exposure,
     // The shadow never shares a depth test with the grid, and draws after it.
     overGrid: !floor.children[0].material.depthTest && floor.children[0].renderOrder > grid.renderOrder }),
 };
