@@ -1,51 +1,35 @@
 import * as THREE from 'three';
 import { HorizontalBlurShader } from 'three/addons/shaders/HorizontalBlurShader.js';
 import { VerticalBlurShader } from 'three/addons/shaders/VerticalBlurShader.js';
-import { rimlight, underlight } from './accent.js';
 
-/* THE STUDIO. Most of what a glossy surface shows is its reflection of the
-   room, so the room is where the presentation is made. three.js's
-   RoomEnvironment is a grey box with white panels all round it: every edge of
-   every model reflected white -- the pale "film" -- and every side was lit
-   about the same, which read flat. This one is a dark room with a big soft key
-   above and in front, a cool strip to the left, and ACCENT-COLOURED strips
-   behind and a dim accent floor, so a grazing edge glows in the accent and
-   the underside picks up its colour, the way a product shot is lit. It is
-   rebuilt (a few milliseconds) whenever the accent changes. */
+/* THE STUDIO ROOM: what a surface reflects. Neutral throughout -- grey
+   walls, white softboxes, a warm-grey floor -- and NEVER the accent: the
+   accent is for the grid and the interface, and a lit model shows its own
+   colours. It used to be a dark room with accent-coloured strips behind, which
+   turned the back of every model the accent's green. Softboxes sit on all four
+   sides, so a glossy edge catches light from whichever way you orbit. The
+   room is reflections only; the direct lights and the sky/ground fill in
+   viewer.js do the lighting. */
 export function initStudio(renderer) {
   const pmrem = new THREE.PMREMGenerator(renderer);
   const room = new THREE.Scene();
   const panel = (w, h, position, strength, color = 0xffffff) => {
     const material = new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
+    material.color.multiplyScalar(strength);
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
     mesh.position.set(...position); mesh.lookAt(0, 0, 0);
-    mesh.userData.strength = strength;
     room.add(mesh);
-    return mesh;
   };
-  room.add(new THREE.Mesh(new THREE.BoxGeometry(24, 14, 24), new THREE.MeshBasicMaterial({ color: 0x0b0d12, side: THREE.BackSide })));
-  const white = [
-    panel(7, 5, [4, 7, 6], 5.5),            // key softbox, above and to the right of the camera
-    panel(1.6, 8, [-9, 2, 2], 1.6, 0xd6e4ff), // cool strip, left
-    panel(10, 10, [0, 9, 0], .45),          // a faint ceiling, so tops are never black
-  ];
-  const tinted = [
-    [panel(1.4, 9, [-5, 2, -9], 3.6), rimlight],  // rim strips behind
-    [panel(1.4, 9, [7, 2, -6], 2.6), rimlight],
-    [panel(18, 18, [0, -6, 0], .9), underlight],  // the floor bounce
-  ];
-  for (const mesh of white) mesh.material.color.multiplyScalar(mesh.userData.strength);
-  let target = null;
-  return {
-    get texture() { return target?.texture; },
-    setAccent(hex) {
-      for (const [mesh, tone] of tinted) mesh.material.color.copy(tone(hex)).multiplyScalar(mesh.userData.strength);
-      const previous = target;
-      target = pmrem.fromScene(room, .04);
-      previous?.dispose();
-      return target.texture;
-    },
-  };
+  room.add(new THREE.Mesh(new THREE.BoxGeometry(24, 14, 24), new THREE.MeshBasicMaterial({ color: 0x2a2c30, side: THREE.BackSide })));
+  panel(7, 5, [4, 7, 6], 3.2, 0xfff4e6);     // key softbox, warm like the game's sun
+  panel(5, 6, [-8, 3, 4], 1.4, 0xf2f5ff);    // fill, front left
+  panel(4, 8, [-5, 4, -8], 1.6);             // back left
+  panel(4, 8, [7, 3, -6], 1.2);              // back right
+  panel(12, 12, [0, 9, 0], .8, 0xe8eef8);    // ceiling: the sky
+  panel(18, 18, [0, -6, 0], .35, 0xc8bfb0);  // floor bounce, warm grey like the game's ground
+  const target = pmrem.fromScene(room, .04);
+  pmrem.dispose();
+  return { texture: target.texture };
 }
 
 /* THE CONTACT SHADOW. The model drawn from underneath, looking up, as a

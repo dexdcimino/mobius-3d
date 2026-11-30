@@ -428,11 +428,12 @@ try {
     await frame.click('[data-accent="Blue"]');
     const after = await tint();
     note(before && after && before !== after && after.b > after.r, `the sample did not follow the accent: ${JSON.stringify([before, after])}`);
-    // The rim and the underlight are the accent, SATURATED -- not white with a
-    // tint, which is what Dex asked to be rid of -- and the room follows it.
+    // The lighting NEVER takes the accent: every light stays neutral white
+    // (a warm or cool cast at most) after picking Blue. The accent is for the
+    // grid and the interface only.
     const lit = await frame.evaluate(() => window.mobiusDebug.lighting());
-    const vivid = c => c[2] > c[0] && Math.max(...c) - Math.min(...c) > .3 * Math.max(...c);
-    note(vivid(lit.rim) && vivid(lit.under) && lit.shadow && lit.studio && lit.overGrid, `the lighting did not take the Blue accent: ${JSON.stringify(lit)}`);
+    const neutral = c => Math.max(...c) - Math.min(...c) <= .3 * Math.max(...c);
+    note(lit.colors.every(neutral) && lit.shadow && lit.studio && lit.overGrid, `the lighting took the accent: ${JSON.stringify(lit)}`);
     // The chosen swatch carries the morphing mark, and it is moving.
     const mk1 = await frame.evaluate(() => window.mobiusDebug.swatchMark);
     await frame.waitForFunction(d => window.mobiusDebug.swatchMark.path !== d, mk1.path, { timeout: 8000 }).catch(() => {});

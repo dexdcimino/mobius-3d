@@ -1,2 +1,4 @@
-- Each panel section (Surface, Model, Lighting, View) is now its own capsule: a pill when folded, an outlined box round its controls when open, so you can always see where one section ends and the next begins
-- The folded gizmo icon now turns with the camera, a miniature of the full gizmo
+- New Studio lighting, now the default: lit from every side (key, fill, two back lights, a little bounce from below and a soft sky and ground fill), so a model reads from any angle
+- Lighting is neutral white and never takes the accent color any more; the accent only colors the grid and the panel. The green cast on the back of models is gone
+- Colors are tone mapped the way Clayweld draws them (Filmic, with the game's contrast and saturation), so vertex colors stay saturated and are never washed out
+- Choosing a lighting preset resets Direction and Exposure to that preset's defaults
