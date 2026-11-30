@@ -17,7 +17,8 @@ import brand from '../desktop/brand.json';
 import { supported, extensionOf, nativeAdvice, sniffMismatch, fbxVersion } from './formats.js';
 import { showError, hideError, describeFailure } from './errors.js';
 import { DEFAULT_BACKGROUND, initBackground } from './background.js';
-import { ACCENTS, DEFAULT_ACCENT, underlight, rimlight, underglow } from './accent.js';
+import { ACCENTS, DEFAULT_ACCENT } from './accent.js';
+import { GAME } from './look.js';
 import { captureCamera } from './capture.js';
 import { SAMPLES, makeSample, paintSample } from './sample.js';
 import { dropdown } from './dropdown.js';
@@ -39,11 +40,11 @@ scene.background = new THREE.Color(DEFAULT_BACKGROUND);
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-/* Khronos PBR Neutral: made for product viewers. ACES shifted every saturated
-   colour toward its own idea of film -- the accent orange came out a washed
-   salmon -- where Neutral keeps base colours what the file says they are and
-   only rolls off the highlights. */
-renderer.toneMapping = THREE.NeutralToneMapping;
+/* CLAYWELD'S TONEMAPPER: Godot's Filmic at white 2.0 with the game's grade
+   (contrast 1.06, saturation 1.10) -- see look.js -- so a model looks here
+   the way it looks in the game. The grid opts out (background.js): the
+   accent stays exactly the accent. */
+renderer.toneMapping = THREE.CustomToneMapping;
 $('viewport').appendChild(renderer.domElement);
 const camera = new THREE.PerspectiveCamera(40, 1, 0.01, 1000);
 let framingAspect = 1;
@@ -71,25 +72,39 @@ controls.mouseButtons.MIDDLE = THREE.MOUSE.PAN;
 // Three's default of 2 (one turn in 30 s) read as rushed; 30% slower.
 controls.autoRotateSpeed = 1.4;
 const studio = initStudio(renderer);
-scene.environmentIntensity = 1.1;
-const hemi = new THREE.HemisphereLight(0xffffff, 0x53596b, .3);
+/* THE LIGHTS. Neutral and natural, and NEVER the accent: they used to tint
+   the rim, the underlight and the ground the accent's colour, which made the
+   back of every model green. Studio is lit from every side, so a model reads
+   from whichever way you orbit: a warm key in the game's sun colour, a fill,
+   two back lights (left and right), a little bounce from below, and a
+   sky/ground fill the way the game's sky lights it. Energies are the game's
+   (sun 1.0, ambient 0.35), brightened and evened out for inspection, times pi
+   for three's light units (look.js). */
+const PI = Math.PI;
+const hemi = new THREE.HemisphereLight(new THREE.Color().setRGB(.9, .92, .96, THREE.SRGBColorSpace), new THREE.Color().setRGB(.5, .48, .45, THREE.SRGBColorSpace), 0);
 scene.add(hemi);
 const lights = new THREE.Group();
-/* Key (warm), fill (cool), a rim from behind and a light from BELOW. The rim
-   and the underlight are the accent, saturated, so an edge and an underside
-   glow in the accent colour instead of going white or grey; selectAccent()
-   tints them, and the hemisphere's ground colour with them. */
-const RIG = { studio: [[1.7, .3, 2.4, .6], .3], soft: [[.7, .25, 1, .4], .9], raking: [[3, 0, 1.4, 0], .05] };
-for (const [color, position] of [[0xfff1e0, [4, 6, 5]], [0xb4ceff, [-5, 2, 2]], [0xffffff, [-1.5, 3.5, -6]], [0xffffff, [1, -6, 2.5]]]) {
+// [colour, position]: key, fill, back left, back right, under.
+for (const [color, position] of [[GAME.sun, [4, 6, 5]], [new THREE.Color().setRGB(.94, .96, 1, THREE.SRGBColorSpace), [-5, 2.5, 3]],
+  [0xffffff, [-3.5, 4, -5]], [0xffffff, [5, 2.5, -4]], [new THREE.Color().setRGB(1, .97, .92, THREE.SRGBColorSpace), [0, -6, 1.5]]]) {
   const light = new THREE.DirectionalLight(color, 0);
   light.position.set(...position); lights.add(light);
 }
 scene.add(lights);
-const [, , rimLight, underLight] = lights.children;
+/* Each preset: the five lights, the sky fill, the room's reflections, and
+   the Direction and Exposure it opens at. Choosing a preset resets both. */
+const RIG = {
+  studio: { lights: [1.15, .5, .55, .4, .12].map(e => e * PI), sky: .5 * PI, room: .35, direction: 0, exposure: 1 },
+  soft: { lights: [.7, .25, 1, 0, .4], sky: .9, room: 0, direction: 0, exposure: 1 },
+  raking: { lights: [3, 0, 1.4, 0, 0], sky: .05, room: 0, direction: 0, exposure: 1 },
+};
 function useRig(preset) {
-  const [intensities, sky] = RIG[preset] || RIG.studio;
-  lights.children.forEach((light, i) => light.intensity = intensities[i]);
-  hemi.intensity = sky;
+  const rig = RIG[preset] || RIG.studio;
+  lights.children.forEach((light, i) => light.intensity = rig.lights[i]);
+  hemi.intensity = rig.sky;
+  scene.environment = rig.room ? studio.texture : null;
+  scene.environmentIntensity = rig.room;
+  return rig;
 }
 useRig('studio');
 const contact = initContactShadow(renderer, scene);
@@ -645,9 +660,10 @@ $('fit').onclick = () => fit();
 document.querySelectorAll('[data-view]').forEach(button => button.onclick = () => fit(button.dataset.view));
 $('exposure').oninput = () => renderer.toneMappingExposure = Number($('exposure').value);
 $('lighting').onchange = () => {
-  const preset = $('lighting').value;
-  scene.environment = preset === 'studio' ? studio.texture : null; requestRender();
-  useRig(preset);
+  const rig = useRig($('lighting').value);
+  $('rotateLight').value = rig.direction; $('rotateLight').dispatchEvent(new Event('input'));
+  $('exposure').value = rig.exposure; $('exposure').dispatchEvent(new Event('input'));
+  requestRender();
 };
 $('rotateLight').oninput = () => { lights.rotation.y = Number($('rotateLight').value); scene.environmentRotation.y = lights.rotation.y; };
 $('up').onclick = () => { holder.rotation.x -= Math.PI/2; contact.invalidate(); fit('iso'); };
@@ -720,9 +736,6 @@ function selectAccent(name) {
   }
   background.setAccent(color);
   accentHex = color;
-  const room = studio.setAccent(color);
-  if ($('lighting').value === 'studio') scene.environment = room;
-  hemi.groundColor.copy(underlight(color)); rimLight.color.copy(rimlight(color)); underLight.color.copy(underglow(color));
   if (sample) { paintSample(sample.root, color); requestRender(); }
   try { localStorage.setItem('mobius-accent', label); } catch { /* Storage may be unavailable for local files. */ }
 }
@@ -844,7 +857,7 @@ window.mobiusDebug = {
   get outlines() { return outlines.length; },
   get gizmo() { return { side: gizmo.side, folded: gizmo.folded }; },
   get swatchMark() { return { on: document.querySelector('.accent-mark')?.parentElement?.dataset.accent, path: swatchMark.path }; },
-  lighting: () => ({ rim: rimLight.color.toArray().map(v => +v.toFixed(3)), under: underLight.color.toArray().map(v => +v.toFixed(3)), shadow: floor.visible, studio: scene.environment === studio.texture,
+  lighting: () => ({ colors: [hemi.color, hemi.groundColor, ...lights.children.map(l => l.color)].map(c => c.toArray().map(v => +v.toFixed(3))), shadow: floor.visible, studio: scene.environment === studio.texture,
     // The shadow never shares a depth test with the grid, and draws after it.
     overGrid: !floor.children[0].material.depthTest && floor.children[0].renderOrder > grid.renderOrder }),
 };

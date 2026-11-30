@@ -93,22 +93,3 @@ export function sampleGradient(accentHex = DEFAULT_ACCENT[1]) {
   const bottom = { L: .34, C: source.C * 1.1, h: towardHue(source.h, 285 * DEG, 20 * DEG) };
   return { top: atLightness(top.L, top), bottom: atLightness(bottom.L, bottom) };
 }
-
-// The light from below: the hemisphere's ground colour, a dark version of the
-// accent instead of the grey-white that lit every underside the same.
-export function underlight(accentHex = DEFAULT_ACCENT[1]) {
-  const source = toOklch(new THREE.Color(accentHex));
-  return atLightness(.36, { L: .36, C: source.C * .8, h: source.h });
-}
-// The rim light behind the model: the accent, light but still saturated, so an
-// edge glows in the accent's colour. At C x .35 it read as white with a tint.
-export function rimlight(accentHex = DEFAULT_ACCENT[1]) {
-  const source = toOklch(new THREE.Color(accentHex));
-  return atLightness(.8, { L: .8, C: source.C * .9, h: source.h });
-}
-// The direct light from underneath: the accent at full colour, a bounce off
-// a coloured floor.
-export function underglow(accentHex = DEFAULT_ACCENT[1]) {
-  const source = toOklch(new THREE.Color(accentHex));
-  return atLightness(.62, { L: .62, C: source.C * 1.1, h: source.h });
-}
